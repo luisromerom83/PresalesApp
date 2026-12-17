@@ -3313,7 +3313,7 @@ const accountMap = {
 function getMapLayout(accountId) {
     const account = currentConfig.accounts[accountId] || {};
     const layout = account.mapLayout || {};
-    return { positions: layout.positions || {}, expanded: layout.expanded || {} };
+    return { positions: layout.positions || {}, expanded: layout.expanded || {}, hidden: layout.hidden || {} };
 }
 
 const saveMapLayoutDebounced = debounce(async (accountId, layout) => {
@@ -3325,7 +3325,7 @@ const saveMapLayoutDebounced = debounce(async (accountId, layout) => {
 function persistMapLayout() {
     const positions = {};
     accountMap.nodes.forEach(n => { if (n.pinned) positions[n.id] = { x: Math.round(n.x), y: Math.round(n.y) }; });
-    saveMapLayoutDebounced(accountMap.accountId, { positions, expanded: accountMap.expanded });
+    saveMapLayoutDebounced(accountMap.accountId, { positions, expanded: accountMap.expanded, hidden: accountMap.hidden });
 }
 
 function buildAccountGraph(accountId) {
@@ -3344,7 +3344,11 @@ function buildAccountGraph(accountId) {
 
     const nodes = [];
     const links = [];
+    const present = new Set();
+    // A hidden bubble takes its whole branch with it (children are only added under a present parent)
     const add = (node, parentId) => {
+        if (accountMap.hidden[node.id] || (parentId && !present.has(parentId))) return;
+        present.add(node.id);
         nodes.push(node);
         if (parentId) links.push({ source: parentId, target: node.id, distance: MAP_LINK_DISTANCE[node.type] || 80 });
     };
@@ -3384,6 +3388,10 @@ function buildAccountGraph(accountId) {
     });
 
     if (prefs.showContacts) {
+        const accountNotes = currentConfig.notes[ACCOUNT_NOTES_PREFIX + accountId] || [];
+        if (accountNotes.length) {
+            add({ id: 'notes:acc', type: 'notes', label: `${getTranslation('title_account_notes')} (${accountNotes.length})`, r: 10, glyph: MAP_WORK_GLYPHS.notes, accountNotes: true }, 'acc');
+        }
         if (account.attackPlan) {
             add({ id: 'plan', type: 'plan', label: getTranslation('title_attack_plan'), r: 11, glyph: MAP_WORK_GLYPHS.plan }, 'acc');
         }
@@ -3593,6 +3601,11 @@ function bindAccountMapNode(n) {
     n.el.addEventListener('pointerleave', () => !n.dragging && highlightAccountMapNeighbors(null));
     n.el.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activateAccountMapNode(n); }
+        if (e.key === 'Delete' && n.id !== 'acc') { e.preventDefault(); hideAccountMapNode(n); }
+    });
+    n.el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (n.id !== 'acc') showAccountMapMenu(n, e.clientX, e.clientY);
     });
     n.el.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
@@ -3626,6 +3639,56 @@ function bindAccountMapNode(n) {
     });
 }
 
+function hideAccountMapNode(n) {
+    closeAccountMapMenu();
+    accountMap.hidden[n.id] = n.label;
+    if (accountMap.selectedId === n.id) accountMap.selectedId = null;
+    if (!accountMap.selectedId) renderAccountMapPanel(null); // refresh the "Hidden" list
+    highlightAccountMapNeighbors(null);
+    persistMapLayout();
+    rebuildAccountMap(0.2);
+    updateHiddenControls();
+}
+
+function showAccountMapNodes(ids) {
+    ids.forEach(id => delete accountMap.hidden[id]);
+    persistMapLayout();
+    rebuildAccountMap(0.4);
+    updateHiddenControls();
+    if (!accountMap.selectedId) renderAccountMapPanel(null);
+}
+
+function updateHiddenControls() {
+    const count = Object.keys(accountMap.hidden).length;
+    const btn = document.getElementById('map-show-hidden-btn');
+    btn.classList.toggle('hidden', count === 0);
+    btn.textContent = getTranslation('btn_map_show_hidden', { count });
+}
+
+function closeAccountMapMenu() {
+    const menu = document.getElementById('account-map-menu');
+    if (menu) menu.remove();
+}
+
+function showAccountMapMenu(n, x, y) {
+    closeAccountMapMenu();
+    const menu = document.createElement('div');
+    menu.id = 'account-map-menu';
+    menu.className = 'map-context-menu';
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+    const hide = document.createElement('button');
+    hide.textContent = n.expandable || n.type === 'opp'
+        ? getTranslation('map_hide_branch')
+        : getTranslation('map_hide_bubble');
+    hide.onclick = () => hideAccountMapNode(n);
+    menu.appendChild(hide);
+    document.body.appendChild(menu);
+    setTimeout(() => document.addEventListener('pointerdown', (e) => {
+        if (!menu.contains(e.target)) closeAccountMapMenu();
+    }, { once: true }));
+}
+
 function rebuildAccountMap(alpha = 0.6) {
     setAccountGraph(buildAccountGraph(accountMap.accountId));
     renderAccountMapElements();
@@ -3649,7 +3712,8 @@ function activateAccountMapNode(n) {
             openActivities(n.oppId, n.type === 'rfp' ? 'tab-rfp' : 'tab-demo');
             return;
         case 'notes':
-            openNotes(n.oppId);
+            if (n.accountNotes) openAccountNotes(accountMap.accountId);
+            else openNotes(n.oppId);
             return;
         case 'plan':
             openAttackPlan(accountMap.accountId);
@@ -3715,7 +3779,8 @@ function renderAccountMapPanel(n) {
         actions.append(
             mapPanelButton('prefix_details', () => openDetails(oppId), true),
             mapPanelButton('btn_notes', () => openNotes(oppId)),
-            mapPanelButton('btn_activities', () => openActivities(oppId))
+            mapPanelButton('btn_activities', () => openActivities(oppId)),
+            mapPanelButton('map_hide_bubble', () => hideAccountMapNode(n))
         );
         panel.appendChild(actions);
         return;
@@ -3737,6 +3802,27 @@ function renderAccountMapPanel(n) {
         mapPanelButton('title_account_contacts', () => openAccountContacts(accountMap.accountId))
     );
     panel.appendChild(actions);
+    const hidden = Object.entries(accountMap.hidden);
+    if (hidden.length) {
+        const heading = document.createElement('h4');
+        heading.className = 'map-hidden-title';
+        heading.textContent = getTranslation('map_hidden_title', { count: hidden.length });
+        panel.appendChild(heading);
+        hidden.forEach(([id, label]) => {
+            const row = document.createElement('div');
+            row.className = 'map-hidden-row';
+            const name = document.createElement('span');
+            name.textContent = label;
+            name.title = label;
+            const show = document.createElement('button');
+            show.className = 'text-btn';
+            show.textContent = getTranslation('btn_map_show');
+            show.onclick = () => showAccountMapNodes([id]);
+            row.append(name, show);
+            panel.appendChild(row);
+        });
+    }
+
     const hint = document.createElement('p');
     hint.className = 'sub-text';
     hint.textContent = getTranslation('map_panel_hint');
@@ -3785,8 +3871,10 @@ window.openAccountMap = (accountId) => {
     accountMap.accountId = accountId;
     accountMap.layout = getMapLayout(accountId);
     accountMap.expanded = { ...accountMap.layout.expanded };
+    accountMap.hidden = { ...accountMap.layout.hidden };
     accountMap.byId = new Map();
     accountMap.selectedId = null;
+    updateHiddenControls();
     accountMap.prefs = readMapPrefs();
     document.getElementById('map-show-work').checked = accountMap.prefs.showWork;
     document.getElementById('map-show-contacts').checked = accountMap.prefs.showContacts;
@@ -3846,9 +3934,10 @@ window.openAccountMap = (accountId) => {
 
     document.getElementById('account-map-search').addEventListener('input', applyAccountMapSearch);
     document.getElementById('map-fit-btn').onclick = fitAccountMap;
+    document.getElementById('map-show-hidden-btn').onclick = () => showAccountMapNodes(Object.keys(accountMap.hidden));
     document.getElementById('map-reset-btn').onclick = () => {
         accountMap.expanded = {};
-        accountMap.layout = { positions: {}, expanded: {} };
+        accountMap.layout = { positions: {}, expanded: {}, hidden: accountMap.hidden };
         accountMap.byId = new Map();
         accountMap.nodes = [];
         persistMapLayout();
@@ -3880,6 +3969,7 @@ window.openAccountMap = (accountId) => {
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
 
     document.getElementById('close-account-map-btn').onclick = () => {
+        closeAccountMapMenu();
         if (accountMap.frame) cancelAnimationFrame(accountMap.frame);
         accountMap.frame = null;
         document.getElementById('account-map-modal').classList.add('hidden');
@@ -3888,7 +3978,7 @@ window.openAccountMap = (accountId) => {
 
 // Open the note / activity behind a History card and highlight it
 function openHistoryItem(item) {
-    const oppExists = item.oppId === 'global' || currentConfig.opportunities.some(o => o['Opportunity ID'] === item.oppId);
+    const oppExists = item.oppId === 'global' || isAccountNotesKey(item.oppId) || currentConfig.opportunities.some(o => o['Opportunity ID'] === item.oppId);
     if (!oppExists) {
         showToast(getTranslation('err_history_opp_missing') || 'La oportunidad de este registro ya no existe');
         return;
@@ -3896,6 +3986,7 @@ function openHistoryItem(item) {
 
     if (item.type === 'note') {
         if (item.oppId === 'global') openGeneralNotes();
+        else if (isAccountNotesKey(item.oppId)) openAccountNotes(item.oppId.slice(ACCOUNT_NOTES_PREFIX.length));
         else openNotes(item.oppId);
         highlightHistoryTarget(document.getElementById(`note-item-${item.noteIndex}`));
     } else if (item.type === 'poc') {
@@ -3929,9 +4020,13 @@ function renderGlobalNotesHistory() {
     // Collect Notes
     for (const [id, notes] of Object.entries(currentConfig.notes)) {
         const isGlobal = id === 'global';
+        const isAccount = isAccountNotesKey(id);
         const opp = currentConfig.opportunities.find(o => o['Opportunity ID'] === id);
-        const name = isGlobal ? (getTranslation('btn_general_notes') || 'Notas Generales') : (opp ? opp['Opportunity Name'] : id);
-        const account = isGlobal ? '-' : (opp ? opp['Account Name'] : '-');
+        const accName = isAccount ? accountNameById(id.slice(ACCOUNT_NOTES_PREFIX.length)) : null;
+        const name = isGlobal ? (getTranslation('btn_general_notes') || 'Notas Generales')
+            : isAccount ? `${getTranslation('title_account_notes')}: ${accName}`
+            : (opp ? opp['Opportunity Name'] : id);
+        const account = isGlobal ? '-' : isAccount ? accName : (opp ? opp['Account Name'] : '-');
 
         notes.forEach((note, noteIndex) => {
             allItems.push({
@@ -4372,6 +4467,7 @@ function renderOpportunityGroups(opps, visibleCols) {
         const options = ['', ...currentConfig.accountCategories];
 
         const hasAttackPlan = !!(currentConfig.accounts[accountId]?.attackPlan);
+        const hasAccountNotes = !!(currentConfig.notes[ACCOUNT_NOTES_PREFIX + accountId] || []).length;
         headerTr.innerHTML = `
             <td colspan="${visibleCols.length + 1}">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -4380,6 +4476,7 @@ function renderOpportunityGroups(opps, visibleCols) {
                         🏢 ${escapeHtml(accountName)} <span class="sub-text" style="margin-left: 0.5rem;">(${escapeHtml(accountId)})</span>
                         <button class="attack-plan-btn ${hasAttackPlan ? 'active' : ''}" onclick="event.stopPropagation(); openAttackPlan(${jsArg(accountId)})" title="${getTranslation('title_attack_plan')}">🎯</button>
                         <button class="account-contacts-btn" onclick="event.stopPropagation(); openAccountContacts(${jsArg(accountId)})" title="${getTranslation('title_account_contacts')}">👥</button>
+                        <button class="account-contacts-btn ${hasAccountNotes ? 'active' : ''}" onclick="event.stopPropagation(); openAccountNotes(${jsArg(accountId)})" title="${getTranslation('title_account_notes')}${hasAccountNotes ? ` (${currentConfig.notes[ACCOUNT_NOTES_PREFIX + accountId].length})` : ''}">📝</button>
                         <button class="account-contacts-btn" onclick="event.stopPropagation(); openAccountMap(${jsArg(accountId)})" title="${getTranslation('title_account_map')}">🕸️</button>
                     </span>
                     <select class="account-category-select" data-account-id="${escapeHtml(accountId)}" onclick="event.stopPropagation()">
@@ -4797,6 +4894,23 @@ window.openGeneralNotes = () => {
     elements.notesModal.classList.remove('hidden');
 };
 
+// Account-level notes live in notes.json under "acc:<accountId>"
+const ACCOUNT_NOTES_PREFIX = 'acc:';
+const isAccountNotesKey = (id) => typeof id === 'string' && id.startsWith(ACCOUNT_NOTES_PREFIX);
+const accountNameById = (accountId) => {
+    const opp = currentConfig.opportunities.find(o => o['Account ID'] === accountId);
+    return (opp && opp['Account Name']) || accountId;
+};
+
+window.openAccountNotes = (accountId) => {
+    activeOppId = ACCOUNT_NOTES_PREFIX + accountId;
+    document.getElementById('modal-opp-name').textContent =
+        `${getTranslation('title_account_notes')}: ${accountNameById(accountId)}`;
+    if (elements.modalOppDetailsGrid) elements.modalOppDetailsGrid.style.display = 'none';
+    renderNotes();
+    elements.notesModal.classList.remove('hidden');
+};
+
 window.openNotes = (oppId) => {
     activeOppId = oppId;
     const opp = currentConfig.opportunities.find(o => o['Opportunity ID'] === oppId);
@@ -5154,6 +5268,7 @@ function renderNotes() {
                         ${stageBadge}
                     </div>
                     <div class="note-actions">
+                        ${isAccountNotesKey(activeOppId) ? `<button class="edit-note-btn" onclick="showMoveNoteToOpp(${index})">${getTranslation('btn_move_to_opp')}</button>` : ''}
                         <button class="edit-note-btn" onclick="editNote(${index})">${getTranslation('btn_edit') || 'Editar'}</button>
                         <button class="delete-note-btn" onclick="deleteNote(${index})">${getTranslation('btn_delete') || 'Borrar'}</button>
                     </div>
@@ -5205,6 +5320,72 @@ window.saveEditedNote = async (index) => {
     renderNotes();
 };
 
+// Move an account-level note to one of the account's opportunities
+window.showMoveNoteToOpp = (index) => {
+    const history = currentConfig.notes[activeOppId];
+    if (!isAccountNotesKey(activeOppId) || !history || !history[index]) return;
+    const accountId = activeOppId.slice(ACCOUNT_NOTES_PREFIX.length);
+    const seen = new Set();
+    const opps = currentConfig.opportunities.filter(o => {
+        const id = o['Opportunity ID'];
+        if (o['Account ID'] !== accountId || !id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    }).sort((a, b) => (isOpenOpportunity(b) - isOpenOpportunity(a)) ||
+        String(a['Opportunity Name'] || '').localeCompare(String(b['Opportunity Name'] || '')));
+    if (!opps.length) {
+        showToast(getTranslation('msg_account_no_opps'), 'error');
+        return;
+    }
+    const noteItem = document.getElementById(`note-item-${index}`);
+    if (!noteItem || noteItem.querySelector('.note-move-row')) return;
+    const option = (o) => `<option value="${escapeHtml(o['Opportunity ID'])}">${escapeHtml(o['Opportunity Name'] || o['Opportunity ID'])} · ${escapeHtml(o['Stage'] || '')}</option>`;
+    const open = opps.filter(isOpenOpportunity), closed = opps.filter(o => !isOpenOpportunity(o));
+    const row = document.createElement('div');
+    row.className = 'note-move-row';
+    row.innerHTML = `
+        <select class="form-input note-move-select">
+            ${open.length ? `<optgroup label="${escapeHtml(getTranslation('map_group_open'))}">${open.map(option).join('')}</optgroup>` : ''}
+            ${closed.length ? `<optgroup label="${escapeHtml(getTranslation('label_closed_opps'))}">${closed.map(option).join('')}</optgroup>` : ''}
+        </select>
+        <button class="secondary-btn small" data-act="cancel">${getTranslation('btn_cancel')}</button>
+        <button class="primary-btn small" data-act="move">${getTranslation('btn_move')}</button>
+    `;
+    row.querySelector('[data-act="cancel"]').onclick = () => row.remove();
+    row.querySelector('[data-act="move"]').onclick = () => moveNoteToOpp(index, row.querySelector('select').value);
+    noteItem.appendChild(row);
+    row.querySelector('select').focus();
+};
+
+async function moveNoteToOpp(index, oppId) {
+    const fromKey = activeOppId;
+    const history = currentConfig.notes[fromKey];
+    const opp = currentConfig.opportunities.find(o => o['Opportunity ID'] === oppId);
+    if (!history || !history[index] || !opp) return;
+
+    const [note] = history.splice(index, 1);
+    if (history.length === 0) delete currentConfig.notes[fromKey];
+    const moved = { ...note, stage: opp['Stage'] || note.stage, movedFromAccount: true };
+    const target = currentConfig.notes[oppId] || (currentConfig.notes[oppId] = []);
+    // Keep the opportunity's notes in chronological order
+    let pos = target.findIndex(n => new Date(n.date) > new Date(moved.date));
+    if (pos === -1) pos = target.length;
+    target.splice(pos, 0, moved);
+
+    await window.electronAPI.saveFile(currentConfig.directory, 'notes.json', currentConfig.notes);
+    renderNotes();
+    showUndoToast(getTranslation('toast_note_moved', { opp: opp['Opportunity Name'] || oppId }), async () => {
+            const list = currentConfig.notes[oppId] || [];
+            const i = list.indexOf(moved);
+            if (i !== -1) list.splice(i, 1);
+            if (!list.length) delete currentConfig.notes[oppId];
+            if (!currentConfig.notes[fromKey]) currentConfig.notes[fromKey] = [];
+            currentConfig.notes[fromKey].splice(index, 0, note);
+            await window.electronAPI.saveFile(currentConfig.directory, 'notes.json', currentConfig.notes);
+            if (activeOppId === fromKey || activeOppId === oppId) renderNotes();
+    });
+}
+
 window.deleteNote = async (index) => {
     const history = currentConfig.notes[activeOppId];
     if (!history || !history[index]) return;
@@ -5229,7 +5410,7 @@ elements.addNoteBtn.addEventListener('click', async () => {
     if (!text || !hasContent) return;
 
     const opp = currentConfig.opportunities.find(o => o['Opportunity ID'] === activeOppId);
-    const currentStage = activeOppId === 'global' ? '-' : (opp ? opp['Stage'] : 'N/A');
+    const currentStage = (activeOppId === 'global' || isAccountNotesKey(activeOppId)) ? '-' : (opp ? opp['Stage'] : 'N/A');
 
     if (!currentConfig.notes[activeOppId]) currentConfig.notes[activeOppId] = [];
     currentConfig.notes[activeOppId].push({
@@ -5245,7 +5426,10 @@ elements.addNoteBtn.addEventListener('click', async () => {
 });
 
 
-elements.closeModalBtn.addEventListener('click', () => elements.notesModal.classList.add('hidden'));
+elements.closeModalBtn.addEventListener('click', () => {
+    elements.notesModal.classList.add('hidden');
+    if (isAccountNotesKey(activeOppId)) renderOpportunities(); // update the 📝 indicator
+});
 
 // Consolidated Activities Modal
 window.openActivities = (oppId, initialTab = 'tab-assessment') => {

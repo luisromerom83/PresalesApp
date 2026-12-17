@@ -744,7 +744,18 @@ const translations = {
         "map_group_lost": "Perdidas",
         "map_group_inactive": "Descalificadas / inactivas",
         "map_label_category": "Categoría",
-        "map_panel_hint": "Haz clic en una oportunidad para ver su detalle, o en PoC, RFP, Demo o Notas para abrirlos. Los nodos que arrastres quedan fijos; \"Reorganizar\" los libera."
+        "map_panel_hint": "Haz clic en una oportunidad para ver su detalle, o en PoC, RFP, Demo o Notas para abrirlos. Los nodos que arrastres quedan fijos; \"Reorganizar\" los libera. Clic derecho sobre una burbuja para ocultarla.",
+        "map_hide_bubble": "Ocultar burbuja",
+        "map_hide_branch": "Ocultar burbuja y lo que cuelga de ella",
+        "btn_map_show_hidden": "Mostrar ocultas ({count})",
+        "map_hidden_title": "Ocultas ({count})",
+        "btn_map_show": "Mostrar",
+        "title_account_notes": "Notas de cuenta",
+        "btn_move_to_opp": "Mover a oportunidad",
+        "btn_move": "Mover",
+        "label_closed_opps": "Cerradas",
+        "msg_account_no_opps": "Esta cuenta no tiene oportunidades",
+        "toast_note_moved": "Nota movida a {opp}"
     },
     "pt_BR": {
         "app_title": "Presales Integrity Ledger",
@@ -1491,7 +1502,18 @@ const translations = {
         "map_group_lost": "Perdidas",
         "map_group_inactive": "Desqualificadas / inativas",
         "map_label_category": "Categoria",
-        "map_panel_hint": "Clique em uma oportunidade para ver o detalhe, ou em PoC, RFP, Demo ou Notas para abri-los. Os nós arrastados ficam fixos; \"Reorganizar\" os libera."
+        "map_panel_hint": "Clique em uma oportunidade para ver o detalhe, ou em PoC, RFP, Demo ou Notas para abri-los. Os nós arrastados ficam fixos; \"Reorganizar\" os libera. Clique com o botão direito em uma bolha para ocultá-la.",
+        "map_hide_bubble": "Ocultar bolha",
+        "map_hide_branch": "Ocultar bolha e o que depende dela",
+        "btn_map_show_hidden": "Mostrar ocultas ({count})",
+        "map_hidden_title": "Ocultas ({count})",
+        "btn_map_show": "Mostrar",
+        "title_account_notes": "Notas da conta",
+        "btn_move_to_opp": "Mover para oportunidade",
+        "btn_move": "Mover",
+        "label_closed_opps": "Fechadas",
+        "msg_account_no_opps": "Esta conta não tem oportunidades",
+        "toast_note_moved": "Nota movida para {opp}"
     },
     "en_US": {
         "app_title": "Presales Integrity Ledger",
@@ -2238,7 +2260,18 @@ const translations = {
         "map_group_lost": "Lost",
         "map_group_inactive": "Disqualified / inactive",
         "map_label_category": "Category",
-        "map_panel_hint": "Click an opportunity to see its details, or PoC, RFP, Demo or Notes to open them. Nodes you drag stay pinned; \"Rearrange\" releases them."
+        "map_panel_hint": "Click an opportunity to see its details, or PoC, RFP, Demo or Notes to open them. Nodes you drag stay pinned; \"Rearrange\" releases them. Right-click a bubble to hide it.",
+        "map_hide_bubble": "Hide bubble",
+        "map_hide_branch": "Hide bubble and its branch",
+        "btn_map_show_hidden": "Show hidden ({count})",
+        "map_hidden_title": "Hidden ({count})",
+        "btn_map_show": "Show",
+        "title_account_notes": "Account notes",
+        "btn_move_to_opp": "Move to opportunity",
+        "btn_move": "Move",
+        "label_closed_opps": "Closed",
+        "msg_account_no_opps": "This account has no opportunities",
+        "toast_note_moved": "Note moved to {opp}"
     }
 };
 

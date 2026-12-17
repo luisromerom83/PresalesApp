@@ -3579,6 +3579,52 @@ button:disabled {
     display: none;
 }
 
+.map-context-menu {
+    position: fixed;
+    z-index: 3000;
+    padding: 4px;
+    border-radius: 8px;
+    background: var(--brand-grey);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.map-context-menu button {
+    display: block;
+    width: 100%;
+    padding: 0.45rem 0.8rem;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: white;
+    text-align: left;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.map-context-menu button:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.map-hidden-title {
+    margin-top: 0.75rem !important;
+    font-size: 0.9rem;
+}
+
+.map-hidden-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+}
+
+.map-hidden-row span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .account-map-legend {
     position: absolute;
     left: 1rem;
@@ -3729,3 +3775,16 @@ kbd {
     margin: 0 0 1rem 1rem;
 }
 
+
+/* Move an account note to an opportunity */
+.note-move-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 0.6rem;
+    flex-wrap: wrap;
+}
+.note-move-row .note-move-select {
+    flex: 1 1 240px;
+    min-width: 0;
+}
