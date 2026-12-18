@@ -811,7 +811,15 @@ const translations = {
         "label_meetings": "Reuniones",
         "btn_timeline_mode_line": "Línea de tiempo",
         "btn_timeline_mode_gantt": "Gantt",
-        "label_days_count": "{count} días"
+        "label_days_count": "{count} días",
+        "attack_section_resources": "4. Recursos en OneDrive",
+        "desc_attack_resources": "Pega el enlace de un archivo o carpeta de OneDrive/SharePoint (Compartir → Copiar vínculo) o arrástralo aquí.",
+        "btn_add_resource": "+ Agregar recurso",
+        "msg_no_resources": "Aún no hay recursos vinculados.",
+        "placeholder_resource_name": "Nombre del recurso",
+        "err_resource_url": "Pega un enlace válido que empiece con https://",
+        "msg_resource_exists": "Ese enlace ya está en la lista",
+        "toast_resource_removed": "Recurso eliminado"
     },
     "pt_BR": {
         "app_title": "Presales Integrity Ledger",
@@ -1625,7 +1633,15 @@ const translations = {
         "label_meetings": "Reuniões",
         "btn_timeline_mode_line": "Linha do tempo",
         "btn_timeline_mode_gantt": "Gantt",
-        "label_days_count": "{count} dias"
+        "label_days_count": "{count} dias",
+        "attack_section_resources": "4. Recursos no OneDrive",
+        "desc_attack_resources": "Cole o link de um arquivo ou pasta do OneDrive/SharePoint (Compartilhar → Copiar link) ou arraste-o para cá.",
+        "btn_add_resource": "+ Adicionar recurso",
+        "msg_no_resources": "Ainda não há recursos vinculados.",
+        "placeholder_resource_name": "Nome do recurso",
+        "err_resource_url": "Cole um link válido que comece com https://",
+        "msg_resource_exists": "Esse link já está na lista",
+        "toast_resource_removed": "Recurso removido"
     },
     "en_US": {
         "app_title": "Presales Integrity Ledger",
@@ -2439,7 +2455,15 @@ const translations = {
         "label_meetings": "Meetings",
         "btn_timeline_mode_line": "Timeline",
         "btn_timeline_mode_gantt": "Gantt",
-        "label_days_count": "{count} days"
+        "label_days_count": "{count} days",
+        "attack_section_resources": "4. OneDrive resources",
+        "desc_attack_resources": "Paste the link to a OneDrive/SharePoint file or folder (Share → Copy link) or drag it here.",
+        "btn_add_resource": "+ Add resource",
+        "msg_no_resources": "No resources linked yet.",
+        "placeholder_resource_name": "Resource name",
+        "err_resource_url": "Paste a valid link starting with https://",
+        "msg_resource_exists": "That link is already in the list",
+        "toast_resource_removed": "Resource removed"
     }
 };
 

@@ -4027,3 +4027,33 @@ kbd {
     border-radius: 2px;
     z-index: 2;
 }
+
+/* --- Attack plan: OneDrive resources --- */
+.attack-resources-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0.75rem 0;
+}
+.attack-resource-row {
+    display: grid;
+    grid-template-columns: 24px minmax(140px, 1fr) minmax(180px, 2fr) auto auto auto auto;
+    gap: 0.4rem;
+    align-items: center;
+}
+.attack-resource-icon {
+    text-align: center;
+    color: var(--text-secondary);
+}
+.attack-resource-url.invalid { border-color: var(--brand-orange); }
+.attack-resource-add {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.attack-resource-add input { flex: 1; min-width: 0; }
+
+@media (max-width: 900px) {
+    .attack-resource-row { grid-template-columns: 24px 1fr auto auto auto auto; }
+    .attack-resource-url { grid-column: 2 / -1; grid-row: 2; }
+}

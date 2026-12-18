@@ -6710,6 +6710,7 @@ window.openAttackPlan = (accountId) => { console.log("Abriendo Plan de Ataque", 
     elements.attackPlanStrategy.value = currentAttackPlanData.strategy || '';
 
     renderAttackPlanLicenses();
+    renderAttackPlanResources();
     renderAttackPlanActivities();
     renderAttackTimelineChart();
     elements.attackPlanStrategy.value = currentAttackPlanData.strategy || '';
@@ -6784,6 +6785,149 @@ elements.addAttackLicenseBtn.onclick = () => {
     currentAttackPlanData.licenses.push({ name: '', volume: '', consumo: '' });
     renderAttackPlanLicenses();
 };
+
+// --- Attack plan resources (OneDrive / SharePoint links) ---
+const RESOURCE_KIND_BY_CODE = { w: 'word', x: 'excel', p: 'powerpoint', b: 'pdf', f: 'folder', o: 'onenote', v: 'video', i: 'image', u: 'file' };
+const RESOURCE_KIND_BY_EXT = {
+    doc: 'word', docx: 'word', xls: 'excel', xlsx: 'excel', xlsm: 'excel', csv: 'excel', ppt: 'powerpoint', pptx: 'powerpoint',
+    pdf: 'pdf', one: 'onenote', mp4: 'video', mov: 'video', png: 'image', jpg: 'image', jpeg: 'image', zip: 'file'
+};
+const RESOURCE_ICONS = {
+    word: 'fa-file-word', excel: 'fa-file-excel', powerpoint: 'fa-file-powerpoint', pdf: 'fa-file-pdf', folder: 'fa-folder',
+    onenote: 'fa-book', video: 'fa-file-video', image: 'fa-file-image', file: 'fa-file', link: 'fa-link'
+};
+
+const isHttpsUrl = (value) => {
+    try { return new URL(value).protocol === 'https:'; } catch (e) { return false; }
+};
+
+// Best-effort name and kind from a OneDrive/SharePoint link, e.g. .../:x:/r/personal/.../Plan%20Q1.xlsx?d=...
+function describeResourceUrl(value) {
+    let url;
+    try { url = new URL(value); } catch (e) { return { title: '', kind: 'link' }; }
+    // SharePoint "/:x:/r/..." links carry the real path; "/:x:/g/<token>" and 1drv.ms "/x/s!<token>" only a type code
+    const code = (url.pathname.match(/^\/:([a-z]):\//i) || (url.hostname === '1drv.ms' && url.pathname.match(/^\/([a-z])\//i)) || [])[1];
+    const realPath = /^\/:[a-z]:\/r\//i.test(url.pathname) || !code;
+    const params = url.searchParams;
+    const fromParam = params.get('file') || params.get('id') || '';
+    const segments = url.pathname.split('/').filter(Boolean);
+    let name = '';
+    for (const candidate of [fromParam.split('/').pop(), segments[segments.length - 1]]) {
+        if (!candidate) continue;
+        let decoded = candidate;
+        try { decoded = decodeURIComponent(candidate); } catch (e) { /* keep raw */ }
+        if (/\.[a-z0-9]{2,5}$/i.test(decoded) || (realPath && code && code.toLowerCase() === 'f')) { name = decoded; break; }
+    }
+    const ext = (name.match(/\.([a-z0-9]{2,5})$/i) || [])[1];
+    const kind = (code && RESOURCE_KIND_BY_CODE[code.toLowerCase()]) || (ext && RESOURCE_KIND_BY_EXT[ext.toLowerCase()]) || 'link';
+    return { title: name.replace(/\.[a-z0-9]{2,5}$/i, ''), kind };
+}
+
+function renderAttackPlanResources() {
+    const container = document.getElementById('attack-plan-resources-container');
+    if (!container) return;
+    const resources = currentAttackPlanData.resources || (currentAttackPlanData.resources = []);
+    if (!resources.length) {
+        container.innerHTML = `<p class="sub-text attack-resources-empty">${getTranslation('msg_no_resources')}</p>`;
+        return;
+    }
+    container.innerHTML = resources.map((res, idx) => {
+        const kind = res.kind || describeResourceUrl(res.url).kind;
+        const valid = isHttpsUrl(res.url);
+        return `
+        <div class="attack-resource-row" data-idx="${idx}">
+            <i class="fas ${RESOURCE_ICONS[kind] || RESOURCE_ICONS.link} attack-resource-icon" aria-hidden="true"></i>
+            <input type="text" class="activity-input attack-resource-title" value="${escapeHtml(res.title)}" placeholder="${escapeHtml(getTranslation('placeholder_resource_name'))}"
+                onchange="updateAttackResource(${idx}, 'title', this.value)">
+            <input type="url" class="activity-input attack-resource-url${res.url && !valid ? ' invalid' : ''}" value="${escapeHtml(res.url)}" placeholder="https://..." spellcheck="false"
+                onchange="updateAttackResource(${idx}, 'url', this.value)">
+            <button type="button" class="secondary-btn small" onclick="openAttackResource(${idx})" ${valid ? '' : 'disabled'}>${getTranslation('btn_open_link')}</button>
+            <button type="button" class="order-btn" onclick="moveAttackResource(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="${getTranslation('btn_up')}">▲</button>
+            <button type="button" class="order-btn" onclick="moveAttackResource(${idx}, 1)" ${idx === resources.length - 1 ? 'disabled' : ''} title="${getTranslation('btn_down')}">▼</button>
+            <button type="button" class="remove-item-btn" onclick="removeAttackResource(${idx})" title="${getTranslation('btn_delete')}">&times;</button>
+        </div>`;
+    }).join('');
+}
+
+function addAttackResource(rawUrl) {
+    const url = String(rawUrl || '').trim();
+    if (!isHttpsUrl(url)) {
+        showToast(getTranslation('err_resource_url'), 'error');
+        return false;
+    }
+    const resources = currentAttackPlanData.resources || (currentAttackPlanData.resources = []);
+    if (resources.some(r => r.url === url)) {
+        showToast(getTranslation('msg_resource_exists'));
+        return false;
+    }
+    const { title, kind } = describeResourceUrl(url);
+    resources.push({ title, url, kind, addedAt: new Date().toISOString() });
+    renderAttackPlanResources();
+    // Focus the name so it can be fixed right away when the link didn't carry one
+    const rows = document.querySelectorAll('#attack-plan-resources-container .attack-resource-title');
+    const last = rows[rows.length - 1];
+    if (last && !title) last.focus();
+    return true;
+}
+
+window.updateAttackResource = (idx, field, value) => {
+    const res = currentAttackPlanData.resources && currentAttackPlanData.resources[idx];
+    if (!res) return;
+    res[field] = value.trim();
+    if (field === 'url') {
+        const info = describeResourceUrl(res.url);
+        res.kind = info.kind;
+        if (!res.title) res.title = info.title;
+        renderAttackPlanResources();
+    }
+};
+
+window.openAttackResource = (idx) => {
+    const res = currentAttackPlanData.resources && currentAttackPlanData.resources[idx];
+    if (res && isHttpsUrl(res.url)) window.electronAPI.openExternalUrl(res.url);
+};
+
+window.moveAttackResource = (idx, direction) => {
+    const list = currentAttackPlanData.resources || [];
+    const target = idx + direction;
+    if (target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    renderAttackPlanResources();
+};
+
+window.removeAttackResource = (idx) => {
+    const list = currentAttackPlanData.resources || [];
+    const [removed] = list.splice(idx, 1);
+    renderAttackPlanResources();
+    if (removed) {
+        showUndoToast(getTranslation('toast_resource_removed'), () => {
+            list.splice(idx, 0, removed);
+            renderAttackPlanResources();
+            return persistAttackPlan();
+        });
+    }
+};
+
+(() => {
+    const input = document.getElementById('attack-resource-new-url');
+    const btn = document.getElementById('add-attack-resource-btn');
+    if (!input || !btn) return;
+    const submit = () => { if (addAttackResource(input.value)) input.value = ''; };
+    btn.addEventListener('click', submit);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    // Links dragged from the browser or the OneDrive web UI
+    const section = input.closest('.poc-form-section');
+    section.addEventListener('dragover', (e) => {
+        if ([...e.dataTransfer.types].some(t => t === 'text/uri-list' || t === 'text/plain')) e.preventDefault();
+    });
+    section.addEventListener('drop', (e) => {
+        const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+        const url = (text || '').split(/\r?\n/).find(l => l && !l.startsWith('#'));
+        if (!url) return;
+        e.preventDefault();
+        if (addAttackResource(url)) persistAttackPlan();
+    });
+})();
 
 // --- Módulo de Actividades (Attack Plan / Timeline) ---
 function renderAttackPlanActivities() {
