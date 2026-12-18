@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session, nativeImage, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, nativeImage, Menu, net } = require('electron');
 app.disableHardwareAcceleration();
 const path = require('path');
 const fs = require('fs');
@@ -353,6 +353,49 @@ ipcMain.handle('select-backup-file', async () => {
   if (result.canceled) return null;
   try {
     return { data: JSON.parse(fs.readFileSync(result.filePaths[0], 'utf8')) };
+  } catch (error) {
+    return { error: error.message };
+  }
+});
+
+// Calendar import: published ICS link (https only) or a local .ics file
+const MAX_ICS_BYTES = 30 * 1024 * 1024;
+
+ipcMain.handle('fetch-calendar', async (event, url) => {
+  let parsed;
+  try {
+    parsed = new URL(String(url || '').replace(/^webcal:\/\//i, 'https://'));
+  } catch (e) {
+    return { error: 'Invalid URL' };
+  }
+  if (parsed.protocol !== 'https:') return { error: 'Only https links are allowed' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await net.fetch(parsed.toString(), { signal: controller.signal, redirect: 'follow' });
+    if (!response.ok) return { error: `HTTP ${response.status}` };
+    const declared = Number(response.headers.get('content-length') || 0);
+    if (declared > MAX_ICS_BYTES) return { error: 'Calendar too large' };
+    const text = await response.text();
+    if (text.length > MAX_ICS_BYTES) return { error: 'Calendar too large' };
+    return { text };
+  } catch (error) {
+    return { error: error.name === 'AbortError' ? 'Timeout' : error.message };
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+ipcMain.handle('select-ics-file', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [{ name: 'iCalendar', extensions: ['ics', 'ical', 'ifb', 'icalendar'] }]
+  });
+  if (result.canceled) return null;
+  try {
+    const file = result.filePaths[0];
+    if (fs.statSync(file).size > MAX_ICS_BYTES) return { error: 'Calendar too large' };
+    return { text: fs.readFileSync(file, 'utf8') };
   } catch (error) {
     return { error: error.message };
   }

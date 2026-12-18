@@ -24,5 +24,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getPathForFile: (file) => webUtils.getPathForFile(file),
     createDailyBackup: (dir, label) => ipcRenderer.invoke('create-daily-backup', dir, label),
     consumeDataWarnings: () => ipcRenderer.invoke('consume-data-warnings'),
-    selectBackupFile: () => ipcRenderer.invoke('select-backup-file')
+    selectBackupFile: () => ipcRenderer.invoke('select-backup-file'),
+    fetchCalendar: (url) => ipcRenderer.invoke('fetch-calendar', url),
+    selectIcsFile: () => ipcRenderer.invoke('select-ics-file')
 });

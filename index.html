@@ -213,6 +213,7 @@
                                 <h2 data-i18n="view_title_followup">Seguimiento</h2>
                                 <div class="followup-actions">
                                     <button id="show-import-summary-btn" class="secondary-btn small"><i class="fas fa-file-csv"></i> <span data-i18n="btn_last_import_changes">Cambios del último CSV</span></button>
+                                    <button id="calendar-review-btn" class="secondary-btn small"><i class="fas fa-calendar-check"></i> <span data-i18n="btn_calendar_meetings">Reuniones del calendario</span> <span class="calendar-pending-badge hidden"></span></button>
                                     <button id="export-ics-btn" class="secondary-btn small"><i class="fas fa-calendar-plus"></i> <span data-i18n="btn_export_ics">Exportar a calendario (.ics)</span></button>
                                 </div>
                             </div>
@@ -664,6 +665,29 @@
                                             data-i18n="placeholder_fo_holder" data-i18n-prop="placeholder">
                                     </div>
                                 </div>
+
+                                <div class="card settings-card">
+                                    <h3 data-i18n="title_calendar_settings">Calendario de Outlook</h3>
+                                    <p class="sub-text" style="margin-bottom: 1rem;" data-i18n="desc_calendar_settings">Importa tus reuniones y vincúlalas a cuentas y oportunidades. Los datos se guardan solo en tu carpeta de datos.</p>
+                                    <div class="form-group">
+                                        <label for="calendar-ics-url" data-i18n="label_calendar_url">Enlace ICS publicado</label>
+                                        <p class="sub-text" data-i18n="desc_calendar_url">Outlook web → Configuración → Calendario → Calendarios compartidos → Publicar un calendario ("Puede ver todos los detalles") → copia el enlace ICS. Es privado: no lo compartas.</p>
+                                        <div class="calendar-url-row">
+                                            <input type="password" id="calendar-ics-url" placeholder="https://outlook.office365.com/owa/calendar/.../calendar.ics" autocomplete="off" spellcheck="false">
+                                            <button id="calendar-url-toggle" class="secondary-btn small" type="button" data-i18n="btn_show_hide">Mostrar/ocultar</button>
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="calendar-internal-domains" data-i18n="label_internal_domains">Dominios internos (se ignoran al asignar)</label>
+                                        <input type="text" id="calendar-internal-domains" placeholder="quadient.com">
+                                    </div>
+                                    <div class="calendar-settings-actions">
+                                        <button id="calendar-sync-btn" class="primary-btn small" type="button" data-i18n="btn_calendar_sync">Sincronizar ahora</button>
+                                        <button id="calendar-import-file-btn" class="secondary-btn small" type="button" data-i18n="btn_calendar_import_file">Importar archivo .ics</button>
+                                        <button id="calendar-open-review-btn" class="secondary-btn small" type="button" data-i18n="btn_calendar_meetings">Reuniones del calendario</button>
+                                    </div>
+                                    <p id="calendar-sync-status" class="sub-text" style="margin-top: 0.75rem;"></p>
+                                </div>
                             </div>
 
                             <!-- Tab 5: Assessment Structure -->
@@ -780,6 +804,33 @@
                         </div>
                         <aside id="account-map-panel" class="account-map-panel"></aside>
                     </div>
+                </div>
+            </div>
+
+            <div id="calendar-review-modal" class="modal hidden">
+                <div class="modal-content calendar-review-content">
+                    <div class="modal-header">
+                        <h3 id="calendar-review-title" data-i18n="title_calendar_meetings">Reuniones del calendario</h3>
+                        <button id="close-calendar-review-btn" class="close-btn">&times;</button>
+                    </div>
+                    <div class="calendar-review-toolbar">
+                        <div id="calendar-review-tabs" class="calendar-tabs">
+                            <button class="view-btn small active" data-tab="pending"></button>
+                            <button class="view-btn small" data-tab="linked"></button>
+                            <button class="view-btn small" data-tab="ignored"></button>
+                        </div>
+                        <input type="search" id="calendar-review-search" class="form-input" placeholder="Buscar…"
+                            data-i18n="placeholder_search_meetings" data-i18n-prop="placeholder">
+                        <button id="calendar-scope-clear" class="secondary-btn small hidden" data-i18n="btn_all_accounts">Ver todas las cuentas</button>
+                        <button id="calendar-review-refresh-btn" class="secondary-btn small" data-i18n="btn_calendar_sync">Sincronizar ahora</button>
+                    </div>
+                    <div id="calendar-bulk-actions" class="calendar-bulk-actions hidden">
+                        <span class="sub-text" data-i18n="calendar_bulk_hint">Al vincular, la app recuerda el dominio del cliente y vincula sola sus próximas reuniones.</span>
+                        <button id="calendar-confirm-all-btn" class="primary-btn small" data-i18n="btn_confirm_suggestions">Confirmar todas las sugerencias</button>
+                        <button id="calendar-ignore-rest-btn" class="secondary-btn small" data-i18n="btn_ignore_unsuggested">Ignorar las que no tienen sugerencia</button>
+                    </div>
+                    <div id="calendar-review-list" class="calendar-review-list"></div>
+                    <p id="calendar-review-sync" class="sub-text calendar-review-footer"></p>
                 </div>
             </div>
 
@@ -1420,7 +1471,13 @@
 
                             <!-- Timeline Chart Section -->
                             <div class="timeline-chart-section" style="margin-top: 2rem;">
-                                <h4 data-i18n="title_timeline_viz">Visualización de Timeline</h4>
+                                <div class="timeline-viz-header">
+                                    <h4 data-i18n="title_timeline_viz">Visualización de Timeline</h4>
+                                    <div class="timeline-mode-toggle" role="group" aria-label="Timeline">
+                                        <button type="button" class="view-btn small" data-timeline-mode="timeline" data-i18n="btn_timeline_mode_line">Línea de tiempo</button>
+                                        <button type="button" class="view-btn small" data-timeline-mode="gantt" data-i18n="btn_timeline_mode_gantt">Gantt</button>
+                                    </div>
+                                </div>
                                 <div id="attack-plan-timeline-chart" class="timeline-chart-container">
                                     <!-- Timeline bars will be injected here -->
                                 </div>
@@ -1672,6 +1729,7 @@
     <script src="node_modules/papaparse/papaparse.min.js"></script>
     <script src="translations.js"></script>
     <script src="renderer.js"></script>
+    <script src="calendar.js"></script>
 </body>
 
 </html>

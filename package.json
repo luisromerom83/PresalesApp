@@ -17,7 +17,7 @@
     "publish": "electron-forge publish",
     "dist": "electron-builder",
     "lint": "echo \"No linting configured\"",
-    "validate": "node --check main.js preload.js renderer.js translations.js"
+    "validate": "node --check main.js preload.js renderer.js calendar.js translations.js"
   },
   "build": {
     "appId": "com.presales.manager",
@@ -85,6 +85,7 @@
       "main.js",
       "preload.js",
       "renderer.js",
+      "calendar.js",
       "translations.js",
       "index.html",
       "help.html",

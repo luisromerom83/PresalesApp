@@ -3788,3 +3788,242 @@ kbd {
     flex: 1 1 240px;
     min-width: 0;
 }
+
+/* --- Calendar import --- */
+.badge-meeting {
+    background: var(--brand-teal);
+    color: #000;
+}
+
+.calendar-pending-badge {
+    display: inline-block;
+    min-width: 18px;
+    padding: 0 6px;
+    margin-left: 0.25rem;
+    border-radius: 999px;
+    background: var(--brand-orange);
+    color: white;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+}
+.calendar-pending-badge.hidden { display: none; }
+
+.calendar-url-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.calendar-url-row input { flex: 1; min-width: 0; }
+
+.calendar-settings-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.calendar-review-content {
+    width: min(1200px, 94vw);
+    max-width: none;
+    height: 86vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.calendar-review-toolbar,
+.calendar-bulk-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+.calendar-review-toolbar #calendar-review-search {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+.calendar-bulk-actions.hidden { display: none; }
+.calendar-bulk-actions .sub-text { flex: 1 1 260px; }
+
+.calendar-tabs {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.calendar-review-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-right: 0.25rem;
+}
+
+.calendar-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.3fr) minmax(240px, 1fr) auto;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+    border-radius: 8px;
+}
+.calendar-row.cancelled .calendar-subject { text-decoration: line-through; opacity: 0.7; }
+
+.calendar-row-main { min-width: 0; }
+.calendar-when { font-size: 0.8rem; opacity: 0.8; }
+.calendar-subject { font-weight: 600; overflow-wrap: anywhere; }
+.calendar-meta { font-size: 0.75rem; overflow-wrap: anywhere; }
+
+.calendar-reason {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0 0.4rem;
+    border-radius: 4px;
+    background: rgba(26, 207, 191, 0.15);
+    font-size: 0.7rem;
+    font-weight: 500;
+}
+
+.calendar-row-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+.calendar-row-link .form-input { width: 100%; min-width: 0; }
+.calendar-account-input.invalid { border-color: var(--brand-orange); }
+.calendar-series { font-size: 0.75rem; }
+
+.calendar-row-actions {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.calendar-review-footer { margin-top: 0.5rem; }
+
+@media (max-width: 1000px) {
+    .calendar-row { grid-template-columns: 1fr; }
+    .calendar-row-actions { justify-content: flex-start; }
+}
+
+/* --- Attack plan: timeline / Gantt toggle --- */
+.timeline-viz-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.timeline-mode-toggle {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.timeline-chart-container.gantt-mode {
+    display: block;
+    height: auto;
+    max-height: 520px;
+    padding: 1rem 1.25rem;
+    overflow: auto;
+}
+
+.gantt {
+    min-width: 640px;
+    display: flex;
+    flex-direction: column;
+}
+
+.gantt-row {
+    display: grid;
+    grid-template-columns: minmax(140px, 22%) 1fr;
+    align-items: center;
+    min-height: 30px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.gantt-row:hover,
+.gantt-row:focus-visible {
+    background: rgba(128, 128, 128, 0.08);
+    outline: none;
+}
+.gantt-scale-row {
+    cursor: default;
+    min-height: 26px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 0.25rem;
+}
+.gantt-scale-row:hover { background: none; }
+
+.gantt-label {
+    padding-right: 0.75rem;
+    font-size: 0.8rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gantt-track {
+    position: relative;
+    height: 30px;
+}
+.gantt-scale { height: 26px; }
+
+.gantt-tick,
+.gantt-today-label {
+    position: absolute;
+    bottom: 4px;
+    transform: translateX(-50%);
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+.gantt-today-label {
+    bottom: auto;
+    top: 0;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.gantt-gridline {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--glass-border);
+}
+.gantt-today {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 1px dashed var(--text-secondary);
+    z-index: 1;
+}
+
+.gantt-bar {
+    position: absolute;
+    top: 50%;
+    height: 14px;
+    transform: translateY(-50%);
+    background: var(--primary);
+    border-radius: 4px;
+    z-index: 2;
+}
+.gantt-bar.past { opacity: 0.55; }
+
+.gantt-milestone {
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    background: var(--primary);
+    border: 2px solid var(--bg-color);
+    transform: translate(-50%, -50%) rotate(45deg);
+    border-radius: 2px;
+    z-index: 2;
+}

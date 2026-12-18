@@ -1503,6 +1503,7 @@ async function loadAllData(dir) {
 
         await window.electronAPI.createDailyBackup(dir);
         await showDataWarnings();
+        if (typeof loadCalendarData === 'function') await loadCalendarData(dir);
         refreshFollowupBadge();
         notifyUpcomingOncePerDay();
         return true;
@@ -2638,9 +2639,11 @@ function collectDatedActivities() {
 function getUpcomingActivities() {
     const today = startOfDay(new Date());
     const limit = new Date(today.getTime() + UPCOMING_DAYS * DAY_MS);
-    return collectDatedActivities()
-        .filter(a => a.due >= today && a.due <= limit)
-        .sort((a, b) => a.due - b.due);
+    // Calendar meetings are added here (not in collectDatedActivities) so the .ics export doesn't send them back
+    const meetings = typeof calendarUpcomingItems === 'function' && currentConfig.calendar
+        ? calendarUpcomingItems(today, new Date(limit.getTime() + DAY_MS - 1)) : [];
+    return [...collectDatedActivities().filter(a => a.due >= today && a.due <= limit), ...meetings]
+        .sort((a, b) => (a.due - b.due) || ((a.start || a.due) - (b.start || b.due)));
 }
 
 function refreshFollowupBadge() {
@@ -2676,7 +2679,7 @@ function dueLabel(due) {
     return due.toLocaleDateString(getAppLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-const FOLLOWUP_TYPE_LABELS = { rfp: 'RFP', demo: 'Demo', poc: 'PoC', plan: '🎯' };
+const FOLLOWUP_TYPE_LABELS = { rfp: 'RFP', demo: 'Demo', poc: 'PoC', plan: '🎯', meeting: '📅' };
 
 function renderUpcomingActivities() {
     const container = document.getElementById('followup-upcoming');
@@ -2691,7 +2694,7 @@ function renderUpcomingActivities() {
         const row = document.createElement('div');
         row.className = `followup-item clickable${item.due.getTime() === today ? ' due-today' : ''}`;
         row.innerHTML = `
-            <span class="followup-due">${escapeHtml(dueLabel(item.due))}</span>
+            <span class="followup-due">${escapeHtml(dueLabel(item.due))}${item.type === 'meeting' ? ` · ${escapeHtml(item.start.toLocaleTimeString(getAppLocale(), { hour: '2-digit', minute: '2-digit' }))}` : ''}</span>
             <span class="note-type-badge badge-${item.type === 'plan' ? 'note' : item.type}">${FOLLOWUP_TYPE_LABELS[item.type]}</span>
             <span class="followup-title">${escapeHtml(item.title)}</span>
             <span class="followup-name sub-text">${escapeHtml(item.name)}</span>
@@ -2716,6 +2719,7 @@ function getLastTouchByOpp() {
             .forEach(a => { touch(id, a.startDate); touch(id, a.date); });
         (mat.pocs || []).forEach(p => (p.timeline || []).forEach(m => { touch(id, m.startDate); touch(id, m.date); }));
     }
+    if (typeof calendarTouches === 'function' && currentConfig.calendar) calendarTouches(touch);
     return last;
 }
 
@@ -3269,8 +3273,8 @@ const MAP_STATUS = {
     inactive: { color: '#8a8f98', glyph: '–', key: 'map_group_inactive' }
 };
 const MAP_STATUS_ORDER = ['open', 'won', 'lost', 'inactive'];
-const MAP_WORK_GLYPHS = { poc: '🧪', rfp: '📄', demo: '📽️', notes: '📝', contact: '👤', plan: '🎯', contacts: '👥' };
-const MAP_LINK_DISTANCE = { group: 150, opp: 95, poc: 48, rfp: 48, demo: 48, notes: 48, plan: 130, contacts: 120, contact: 60 };
+const MAP_WORK_GLYPHS = { poc: '🧪', rfp: '📄', demo: '📽️', notes: '📝', contact: '👤', plan: '🎯', contacts: '👥', meetings: '📅' };
+const MAP_LINK_DISTANCE = { group: 150, opp: 95, poc: 48, rfp: 48, demo: 48, notes: 48, meetings: 48, plan: 130, contacts: 120, contact: 60 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function oppStatus(stage) {
@@ -3342,6 +3346,8 @@ function buildAccountGraph(accountId) {
     const accountName = (opps[0] && opps[0]['Account Name']) || accountId;
     const maxAmount = Math.max(1, ...opps.map(o => parseAmount(o['Amount'])));
 
+    const accountMeetings = typeof meetingsForAccount === 'function' && currentConfig.calendar ? meetingsForAccount(accountId) : [];
+
     const nodes = [];
     const links = [];
     const present = new Set();
@@ -3384,14 +3390,26 @@ function buildAccountGraph(accountId) {
             if (notes.length) {
                 add({ id: `notes:${oppId}`, type: 'notes', label: `${getTranslation('btn_notes')} (${notes.length})`, r: 7, glyph: MAP_WORK_GLYPHS.notes, oppId }, `opp:${oppId}`);
             }
+            const oppMeetings = accountMeetings.filter(m => m.oppId === oppId).length;
+            if (oppMeetings) {
+                add({ id: `meetings:${oppId}`, type: 'meetings', label: `${getTranslation('label_meetings')} (${oppMeetings})`, r: 7, glyph: MAP_WORK_GLYPHS.meetings, oppId }, `opp:${oppId}`);
+            }
         });
     });
 
-    if (prefs.showContacts) {
+    if (prefs.showWork) {
         const accountNotes = currentConfig.notes[ACCOUNT_NOTES_PREFIX + accountId] || [];
         if (accountNotes.length) {
             add({ id: 'notes:acc', type: 'notes', label: `${getTranslation('title_account_notes')} (${accountNotes.length})`, r: 10, glyph: MAP_WORK_GLYPHS.notes, accountNotes: true }, 'acc');
         }
+        // Meetings linked to the account only, or to an opportunity that isn't on the map
+        const looseMeetings = accountMeetings.filter(m => !m.oppId || !present.has(`meetings:${m.oppId}`)).length;
+        if (looseMeetings) {
+            add({ id: 'meetings:acc', type: 'meetings', label: `${getTranslation('label_meetings')} (${looseMeetings})`, r: 10, glyph: MAP_WORK_GLYPHS.meetings }, 'acc');
+        }
+    }
+
+    if (prefs.showContacts) {
         if (account.attackPlan) {
             add({ id: 'plan', type: 'plan', label: getTranslation('title_attack_plan'), r: 11, glyph: MAP_WORK_GLYPHS.plan }, 'acc');
         }
@@ -3711,6 +3729,9 @@ function activateAccountMapNode(n) {
         case 'demo':
             openActivities(n.oppId, n.type === 'rfp' ? 'tab-rfp' : 'tab-demo');
             return;
+        case 'meetings':
+            openCalendarReview({ accountId: accountMap.accountId, tab: 'linked' });
+            return;
         case 'notes':
             if (n.accountNotes) openAccountNotes(accountMap.accountId);
             else openNotes(n.oppId);
@@ -3978,6 +3999,10 @@ window.openAccountMap = (accountId) => {
 
 // Open the note / activity behind a History card and highlight it
 function openHistoryItem(item) {
+    if (item.type === 'meeting') {
+        openCalendarReview({ accountId: item.accountId, focusKey: item.meetingKey, tab: 'linked' });
+        return;
+    }
     const oppExists = item.oppId === 'global' || isAccountNotesKey(item.oppId) || currentConfig.opportunities.some(o => o['Opportunity ID'] === item.oppId);
     if (!oppExists) {
         showToast(getTranslation('err_history_opp_missing') || 'La oportunidad de este registro ya no existe');
@@ -4082,6 +4107,8 @@ function renderGlobalNotesHistory() {
         });
     }
 
+    if (typeof calendarHistoryItems === 'function' && currentConfig.calendar) allItems.push(...calendarHistoryItems());
+
     // Sort descending
     allItems.sort((a, b) => new Date(b.date) - new Date(a.date));
 
@@ -4096,6 +4123,7 @@ function renderGlobalNotesHistory() {
             case 'poc': return { label: 'PoC', class: 'badge-poc' };
             case 'rfp': return { label: 'RFP', class: 'badge-rfp' };
             case 'demo': return { label: 'Demo', class: 'badge-demo' };
+            case 'meeting': return { label: getTranslation('label_meeting'), class: 'badge-meeting' };
             default: return { label: 'Item', class: 'badge-note' };
         }
     };
@@ -4111,7 +4139,7 @@ function renderGlobalNotesHistory() {
         card.onclick = () => openHistoryItem(item);
         card.innerHTML = `
             <div class="history-card-header">
-                <strong class="opp-link" onclick="event.stopPropagation(); openDetails(${jsArg(item.oppId)})">${escapeHtml(item.oppName)}</strong>
+                <strong class="opp-link" ${item.oppId ? `onclick="event.stopPropagation(); openDetails(${jsArg(item.oppId)})"` : ''}>${escapeHtml(item.oppName)}</strong>
                 <span class="sub-text">${escapeHtml(item.accountName)}</span>
             </div>
             <div class="history-card-body">
@@ -4468,6 +4496,7 @@ function renderOpportunityGroups(opps, visibleCols) {
 
         const hasAttackPlan = !!(currentConfig.accounts[accountId]?.attackPlan);
         const hasAccountNotes = !!(currentConfig.notes[ACCOUNT_NOTES_PREFIX + accountId] || []).length;
+        const meetingCount = typeof meetingsForAccount === 'function' && currentConfig.calendar ? meetingsForAccount(accountId).length : 0;
         headerTr.innerHTML = `
             <td colspan="${visibleCols.length + 1}">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -4477,6 +4506,7 @@ function renderOpportunityGroups(opps, visibleCols) {
                         <button class="attack-plan-btn ${hasAttackPlan ? 'active' : ''}" onclick="event.stopPropagation(); openAttackPlan(${jsArg(accountId)})" title="${getTranslation('title_attack_plan')}">🎯</button>
                         <button class="account-contacts-btn" onclick="event.stopPropagation(); openAccountContacts(${jsArg(accountId)})" title="${getTranslation('title_account_contacts')}">👥</button>
                         <button class="account-contacts-btn ${hasAccountNotes ? 'active' : ''}" onclick="event.stopPropagation(); openAccountNotes(${jsArg(accountId)})" title="${getTranslation('title_account_notes')}${hasAccountNotes ? ` (${currentConfig.notes[ACCOUNT_NOTES_PREFIX + accountId].length})` : ''}">📝</button>
+                        ${meetingCount ? `<button class="account-contacts-btn active" onclick="event.stopPropagation(); openCalendarReview({ accountId: ${jsArg(accountId)} })" title="${getTranslation('title_calendar_meetings')} (${meetingCount})">📅</button>` : ''}
                         <button class="account-contacts-btn" onclick="event.stopPropagation(); openAccountMap(${jsArg(accountId)})" title="${getTranslation('title_account_map')}">🕸️</button>
                     </span>
                     <select class="account-category-select" data-account-id="${escapeHtml(accountId)}" onclick="event.stopPropagation()">
@@ -6789,8 +6819,32 @@ window.moveAttackActivity = (idx, direction) => {
     renderAttackTimelineChart();
 };
 
+// Two views of the attack plan schedule: the milestone timeline and a Gantt chart
+const TIMELINE_MODE_KEY = 'attackTimelineMode';
+const getTimelineMode = () => {
+    try { return localStorage.getItem(TIMELINE_MODE_KEY) === 'gantt' ? 'gantt' : 'timeline'; } catch (e) { return 'timeline'; }
+};
+
+document.querySelectorAll('[data-timeline-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        try { localStorage.setItem(TIMELINE_MODE_KEY, btn.dataset.timelineMode); } catch (e) { /* keep default */ }
+        renderAttackTimelineChart();
+    });
+});
+
 function renderAttackTimelineChart() {
     if (!elements.attackPlanTimelineChart) return;
+    const mode = getTimelineMode();
+    document.querySelectorAll('[data-timeline-mode]').forEach(btn => {
+        const active = btn.dataset.timelineMode === mode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active);
+    });
+    elements.attackPlanTimelineChart.classList.toggle('gantt-mode', mode === 'gantt');
+    if (mode === 'gantt') {
+        renderAttackGanttChart();
+        return;
+    }
     elements.attackPlanTimelineChart.innerHTML = '';
 
     const activities = currentAttackPlanData.activities.filter(a => a.startDate);
@@ -6845,6 +6899,106 @@ function renderAttackTimelineChart() {
         `;
 
         elements.attackPlanTimelineChart.appendChild(milestone);
+    });
+}
+
+// Gantt: one row per activity in the plan's order (▲▼ in the table reorders it)
+function renderAttackGanttChart() {
+    const container = elements.attackPlanTimelineChart;
+    container.innerHTML = '';
+    const rows = currentAttackPlanData.activities
+        .map((act, idx) => {
+            const start = parseLocalDate(act.startDate || act.date);
+            let end = parseLocalDate(act.endDate);
+            if (!start) return null;
+            const milestone = !end || end <= start;
+            if (milestone) end = start;
+            return { act, idx, start, end, milestone };
+        })
+        .filter(Boolean);
+    if (!rows.length) {
+        container.innerHTML = `<p class="sub-text">${getTranslation('msg_define_start_date') || 'Define al menos una fecha de inicio para ver el timeline.'}</p>`;
+        return;
+    }
+
+    const minStart = new Date(Math.min(...rows.map(r => r.start)));
+    const maxEnd = new Date(Math.max(...rows.map(r => r.end)));
+    const spanDays = Math.max(1, Math.round((maxEnd - minStart) / DAY_MS) + 1);
+    const pad = Math.max(1, Math.round(spanDays * 0.03));
+    const chartStart = new Date(minStart.getFullYear(), minStart.getMonth(), minStart.getDate() - pad);
+    const chartEnd = new Date(maxEnd.getFullYear(), maxEnd.getMonth(), maxEnd.getDate() + 1 + pad);
+    const total = chartEnd - chartStart;
+    const pct = (d) => ((d - chartStart) / total) * 100;
+    const locale = getAppLocale();
+    const fmtDay = (d) => d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+
+    // Scale ticks: weeks for short plans, months, or quarters for long ones
+    const ticks = [];
+    const totalDays = total / DAY_MS;
+    if (totalDays <= 60) {
+        const t = new Date(chartStart);
+        t.setDate(t.getDate() + ((8 - t.getDay()) % 7)); // next Monday
+        for (; t < chartEnd; t.setDate(t.getDate() + 7)) ticks.push({ at: new Date(t), label: t.toLocaleDateString(locale, { day: 'numeric', month: 'short' }) });
+    } else {
+        const step = totalDays > 550 ? 3 : 1;
+        const t = new Date(chartStart.getFullYear(), chartStart.getMonth() + 1, 1);
+        if (step === 3) t.setMonth(Math.ceil(t.getMonth() / 3) * 3);
+        for (; t < chartEnd; t.setMonth(t.getMonth() + step)) {
+            ticks.push({ at: new Date(t), label: t.toLocaleDateString(locale, step === 3 || t.getMonth() === 0 ? { month: 'short', year: 'numeric' } : { month: 'short' }) });
+        }
+    }
+
+    const today = startOfDay(new Date());
+    const showToday = today >= chartStart && today < chartEnd;
+    const grid = ticks.map(t => `<span class="gantt-gridline" style="left:${pct(t.at)}%"></span>`).join('')
+        + (showToday ? `<span class="gantt-today" style="left:${pct(today)}%"></span>` : '');
+
+    const gantt = document.createElement('div');
+    gantt.className = 'gantt';
+    gantt.innerHTML = `
+        <div class="gantt-row gantt-scale-row">
+            <div class="gantt-label"></div>
+            <div class="gantt-track gantt-scale">
+                ${ticks.map(t => `<span class="gantt-tick" style="left:${pct(t.at)}%">${escapeHtml(t.label)}</span>`).join('')}
+                ${showToday ? `<span class="gantt-today-label" style="left:${pct(today)}%">${escapeHtml(getTranslation('label_today'))}</span>` : ''}
+            </div>
+        </div>
+        ${rows.map(r => {
+            const left = pct(r.start);
+            const width = Math.max(pct(new Date(r.end.getTime() + DAY_MS)) - left, 0.6);
+            const name = r.act.name || getTranslation('placeholder_milestone_short');
+            const mark = r.milestone
+                ? `<span class="gantt-milestone" style="left:${pct(new Date(r.start.getTime() + DAY_MS / 2))}%"></span>`
+                : `<span class="gantt-bar${r.end < today ? ' past' : ''}" style="left:${left}%;width:${width}%"></span>`;
+            return `
+            <div class="gantt-row" data-idx="${r.idx}" tabindex="0">
+                <div class="gantt-label" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+                <div class="gantt-track">${grid}${mark}</div>
+            </div>`;
+        }).join('')}
+    `;
+    container.appendChild(gantt);
+
+    gantt.querySelectorAll('.gantt-row[data-idx]').forEach(rowEl => {
+        const r = rows.find(x => String(x.idx) === rowEl.dataset.idx);
+        const days = Math.round((r.end - r.start) / DAY_MS) + 1;
+        const detail = r.milestone
+            ? fmtDay(r.start)
+            : `${fmtDay(r.start)} – ${fmtDay(r.end)} · ${getTranslation('label_days_count', { count: days })}`;
+        const name = r.act.name || getTranslation('placeholder_milestone_short');
+        attachChartTooltip(rowEl, r.act.comments ? `${name} — ${r.act.comments}` : name, detail);
+        rowEl.setAttribute('aria-label', `${name}: ${detail}`);
+        // Jump to the activity in the table above
+        rowEl.addEventListener('click', () => {
+            const tr = elements.attackPlanActivitiesBody.querySelectorAll('tr')[r.idx];
+            if (!tr) return;
+            tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const input = tr.querySelector('input');
+            if (input) input.focus({ preventScroll: true });
+            tr.classList.add('history-target');
+            setTimeout(() => tr.classList.remove('history-target'), 2000);
+        });
+        rowEl.addEventListener('keydown', e => { if (e.key === 'Enter') rowEl.click(); });
     });
 }
 
